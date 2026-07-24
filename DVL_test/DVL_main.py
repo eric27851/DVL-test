@@ -7,24 +7,24 @@ from tkinter import messagebox, ttk
 
 from dvl_manager import DVLThreadManager
 
-# ---------------- 高 DPI 解析度優化 ----------------
+# 高 DPI 優化
 try:
     if sys.platform == "win32":
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
     pass
 
-# ---------------- 明亮淺色風格配色定義 ----------------
-BG_MAIN = "#F8FAFC"  # 主背景：極淺灰藍 (Slate 50)
-BG_CARD = "#FFFFFF"  # 卡片背景：純白
-BG_CONSOLE = "#1E293B"  # 控制台終端：深色 (對比清晰)
-COLOR_PRIMARY = "#2563EB"  # 主按鈕：湛藍 (Royal Blue)
-COLOR_SECONDARY = "#0EA5E9"  # 次按鈕：天藍 (Sky Blue)
-COLOR_SUCCESS = "#059669"  # 歸零按鈕/成功狀態：翡翠綠 (Emerald)
-COLOR_WARNING = "#D97706"  # 警告黃
-COLOR_DANGER = "#DC2626"  # 錯誤紅
-TEXT_MAIN = "#0F172A"  # 深色主文字 (Slate 900)
-TEXT_MUTED = "#64748B"  # 灰色次要文字 (Slate 500)
+# 明亮淺色風格配色
+BG_MAIN = "#F8FAFC"
+BG_CARD = "#FFFFFF"
+BG_CONSOLE = "#1E293B"
+COLOR_PRIMARY = "#2563EB"  # 湛藍
+COLOR_SECONDARY = "#0EA5E9"  # 天藍
+COLOR_SUCCESS = "#059669"  # 綠色
+COLOR_WARNING = "#D97706"  # 橘黃
+COLOR_DANGER = "#DC2626"  # 紅色
+TEXT_MAIN = "#0F172A"
+TEXT_MUTED = "#64748B"
 
 
 class MainApp:
@@ -32,15 +32,16 @@ class MainApp:
     def __init__(self, root):
         self.root = root
         self.root.title("DVL A50 水下監控系統主控台")
-        self.root.geometry("850x620")
+        self.root.geometry("880x660")
         self.root.configure(bg=BG_MAIN)
 
-        # 啟動 DVL 背景線程
         self.dvl = DVLThreadManager()
-        self.dvl.start()
 
         self._setup_styles()
         self._build_ui()
+
+        # 定時更新 UI 的連線狀態指示
+        self._update_connection_status()
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -69,65 +70,62 @@ class MainApp:
             foreground=TEXT_MAIN,
             font=("Segoe UI", 10),
         )
+
+        # 功能按鈕樣式
         style.configure(
-            "Status.TLabel",
-            background=BG_CARD,
-            foreground=COLOR_SUCCESS,
-            font=("Segoe UI", 10, "bold"),
+            "Conn.TButton",
+            background=COLOR_SUCCESS,
+            foreground="#FFFFFF",
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 6),
+            borderwidth=0,
+        )
+        style.configure(
+            "Disconn.TButton",
+            background=COLOR_DANGER,
+            foreground="#FFFFFF",
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 6),
+            borderwidth=0,
         )
 
-        # ---- 各按鈕樣式定義 ----
-        # 1. 速度按鈕 (Primary Blue)
         style.configure(
             "Vel.TButton",
             background=COLOR_PRIMARY,
             foreground="#FFFFFF",
-            font=("Segoe UI", 10, "bold"),
-            padding=(12, 8),
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 8),
             borderwidth=0,
         )
-        style.map("Vel.TButton", background=[("active", "#1D4ED8")])
-
-        # 2. 位置按鈕 (Secondary Sky Blue)
         style.configure(
             "Pos.TButton",
             background=COLOR_SECONDARY,
             foreground="#FFFFFF",
-            font=("Segoe UI", 10, "bold"),
-            padding=(12, 8),
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 8),
             borderwidth=0,
         )
-        style.map("Pos.TButton", background=[("active", "#0284C7")])
-
-        # 3. 姿態按鈕 (Purple)
         style.configure(
             "Att.TButton",
             background="#8B5CF6",
             foreground="#FFFFFF",
-            font=("Segoe UI", 10, "bold"),
-            padding=(12, 8),
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 8),
             borderwidth=0,
         )
-        style.map("Att.TButton", background=[("active", "#7C3AED")])
-
-        # 4. 歸零按鈕 (Emerald Green)
         style.configure(
             "Zero.TButton",
-            background=COLOR_SUCCESS,
+            background=COLOR_WARNING,
             foreground="#FFFFFF",
-            font=("Segoe UI", 10, "bold"),
-            padding=(12, 8),
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 8),
             borderwidth=0,
-        )
-        style.map(
-            "Zero.TButton",
-            background=[("active", "#047857"), ("disabled", "#CBD5E1")],
         )
 
     def _build_ui(self):
-        # ---- 頂部 Title ----
+        # Header
         header = ttk.Frame(self.root, style="TFrame")
-        header.pack(fill="x", padx=24, pady=(20, 10))
+        header.pack(fill="x", padx=24, pady=(16, 8))
 
         ttk.Label(
             header, text="DVL A50 水下數據即時擷取與控制", style="Title.TLabel"
@@ -138,75 +136,87 @@ class MainApp:
             style="Sub.TLabel",
         ).pack(anchor="w")
 
-        # ---- 卡片 1: 狀態資訊列 ----
+        # 卡片 1: 連線控制與狀態列 (包含新增的連接/斷開按鈕)
         card_status = ttk.Frame(self.root, style="Card.TFrame", padding=12)
         card_status.pack(fill="x", padx=24, pady=6)
 
+        # 左側狀態
         self.lbl_status = ttk.Label(
             card_status,
-            text="🟢 系統狀態: DVL 背景數據監聽中...",
-            style="Status.TLabel",
+            text="🔴 未連線 (請點擊連接)",
+            style="Card.TLabel",
+            font=("Segoe UI", 10, "bold"),
+            foreground=COLOR_DANGER,
         )
-        self.lbl_status.pack(side="left")
+        self.lbl_status.pack(side="left", padx=(0, 15))
 
+        # 中間連線/斷開按鈕
+        btn_conn = ttk.Button(
+            card_status,
+            text="🔌 連接 DVL",
+            style="Conn.TButton",
+            command=self.connect_dvl,
+        )
+        btn_conn.pack(side="left", padx=4)
+
+        btn_disconn = ttk.Button(
+            card_status,
+            text="❌ 斷開連線",
+            style="Disconn.TButton",
+            command=self.disconnect_dvl,
+        )
+        btn_disconn.pack(side="left", padx=4)
+
+        # 右側時間
         self.lbl_time = ttk.Label(
             card_status,
-            text="上次擷取: 尚未動作",
+            text="上次動作: 無",
             style="Card.TLabel",
             font=("Segoe UI", 9),
         )
         self.lbl_time.pack(side="right")
 
-        # ---- 卡片 2: 四大核心功能按鈕區 (區分成三抓取 + 一歸零) ----
+        # 卡片 2: 四大核心功能按鈕區
         card_btn = ttk.Frame(self.root, style="Card.TFrame", padding=14)
         card_btn.pack(fill="x", padx=24, pady=6)
 
         btn_box = ttk.Frame(card_btn, style="Card.TFrame")
         btn_box.pack(anchor="center")
 
-        # 1. 抓速度
-        btn_vel = ttk.Button(
+        ttk.Button(
             btn_box,
             text="🚀 抓取速度 (Velocity)",
             style="Vel.TButton",
             command=self.fetch_velocity,
-        )
-        btn_vel.pack(side="left", padx=6)
-
-        # 2. 抓位置
-        btn_pos = ttk.Button(
+        ).pack(side="left", padx=5)
+        ttk.Button(
             btn_box,
             text="📍 抓取位置 (Position)",
             style="Pos.TButton",
             command=self.fetch_position,
-        )
-        btn_pos.pack(side="left", padx=6)
-
-        # 3. 抓姿態
-        btn_att = ttk.Button(
+        ).pack(side="left", padx=5)
+        ttk.Button(
             btn_box,
-            text="🧭 抓取姿態 (Roll/Pitch/Yaw)",
+            text="🧭 抓取姿態 (Attitude)",
             style="Att.TButton",
             command=self.fetch_attitude,
-        )
-        btn_att.pack(side="left", padx=6)
+        ).pack(side="left", padx=5)
 
-        # 4. 位置歸零
         self.btn_zero = ttk.Button(
             btn_box,
             text="🎯 位置歸零 (Reset)",
             style="Zero.TButton",
             command=self.zero_position,
         )
-        self.btn_zero.pack(side="left", padx=6)
+        self.btn_zero.pack(side="left", padx=5)
 
-        # ---- 卡片 3: 控制台 Log 區 ----
+        # 卡片 3: 控制台 Console Log 區
         card_display = ttk.Frame(self.root, style="Card.TFrame", padding=12)
-        card_display.pack(fill="both", expand=True, padx=24, pady=(6, 20))
+        card_display.pack(fill="both", expand=True, padx=24, pady=(6, 16))
 
         ttk.Label(
             card_display,
-            text=" 擷取結果與封包日誌 (Console Output) ",
+            text=" 控制台輸出 (Console Log) ",
             style="Card.TLabel",
             font=("Segoe UI", 10, "bold"),
         ).pack(anchor="w", pady=(0, 6))
@@ -222,7 +232,6 @@ class MainApp:
             fg="#F8FAFC",
             insertbackground="#38BDF8",
             borderwidth=0,
-            highlightthickness=0,
             padx=12,
             pady=10,
         )
@@ -235,18 +244,52 @@ class MainApp:
         scrollbar_y.pack(side="right", fill="y")
         self.txt_display.pack(side="left", fill="both", expand=True)
 
+    # 定時更新連線狀態燈號
+    def _update_connection_status(self):
+        if self.dvl.is_connected:
+            self.lbl_status.config(
+                text=f"🟢 已連線 ({self.dvl.ip})", foreground=COLOR_SUCCESS
+            )
+        else:
+            err = (
+                f" ({self.dvl.last_error_msg})"
+                if self.dvl.last_error_msg
+                else ""
+            )
+            self.lbl_status.config(
+                text=f"🔴 未連線{err}", foreground=COLOR_DANGER
+            )
+
+        # 每秒自動檢查一次連線狀態
+        self.root.after(1000, self._update_connection_status)
+
     def _get_timestamp(self):
         return (
             time.strftime("%H:%M:%S")
             + f".{int(time.time() * 1000) % 1000:03d}"
         )
 
-    # ---------------- 業務邏輯：三分法數據獨立讀取 ----------------
+    # ---------------- 業務邏輯 ----------------
+    def connect_dvl(self):
+        """點擊連線"""
+        self.dvl.connect()
+        self.txt_display.insert(
+            tk.END,
+            f"[{self._get_timestamp()}] 正在嘗試連線至 DVL ({self.dvl.ip}:{self.dvl.port})...\n",
+        )
+
+    def disconnect_dvl(self):
+        """點擊斷開連線"""
+        self.dvl.disconnect()
+        self.txt_display.insert(
+            tk.END, f"[{self._get_timestamp()}] 已斷開 DVL 連線。\n"
+        )
+
     def fetch_velocity(self):
-        """【按鈕 1】專門讀取速度"""
+        """抓取速度"""
         data = self.dvl.get_velocity()
         now_str = self._get_timestamp()
-        self.lbl_time.config(text=f"上次擷取: {now_str} (速度)")
+        self.lbl_time.config(text=f"上次動作: {now_str}")
 
         self.txt_display.delete("1.0", tk.END)
         self.txt_display.insert(
@@ -272,14 +315,15 @@ class MainApp:
             )
         else:
             self.txt_display.insert(
-                tk.END, "⚠️ 尚未接收到速度封包 (velocity)\n"
+                tk.END,
+                "⚠️ 尚未接收到速度數據！請確認 DVL 已連線且正持續發送 velocity 封包。\n",
             )
 
     def fetch_position(self):
-        """【按鈕 2】專門讀取位置"""
+        """抓取位置"""
         data = self.dvl.get_position()
         now_str = self._get_timestamp()
-        self.lbl_time.config(text=f"上次擷取: {now_str} (位置)")
+        self.lbl_time.config(text=f"上次動作: {now_str}")
 
         self.txt_display.delete("1.0", tk.END)
         self.txt_display.insert(
@@ -302,14 +346,15 @@ class MainApp:
             )
         else:
             self.txt_display.insert(
-                tk.END, "⚠️ 尚未接收到位置封包 (position_local)\n"
+                tk.END,
+                "⚠️ 尚未接收到位置數據！請確認 DVL 已連線且正發送 position_local 封包。\n",
             )
 
     def fetch_attitude(self):
-        """【按鈕 3】專門讀取姿態 (Roll / Pitch / Yaw)"""
+        """抓取姿態 (Roll / Pitch / Yaw)"""
         data = self.dvl.get_attitude()
         now_str = self._get_timestamp()
-        self.lbl_time.config(text=f"上次擷取: {now_str} (姿態)")
+        self.lbl_time.config(text=f"上次動作: {now_str}")
 
         self.txt_display.delete("1.0", tk.END)
         self.txt_display.insert(
@@ -329,17 +374,16 @@ class MainApp:
             )
         else:
             self.txt_display.insert(
-                tk.END, "⚠️ 尚未接收到姿態資料 (position_local)\n"
+                tk.END, "⚠️ 尚未接收到姿態數據！\n"
             )
 
     def zero_position(self):
-        """觸發位置歸零"""
-        self.btn_zero.config(state="disabled")
-        self.lbl_status.config(
-            text="⏳ 系統狀態: 正在發送歸零指令至 DVL...",
-            foreground=COLOR_WARNING,
-        )
+        """位置歸零"""
+        if not self.dvl.is_connected:
+            messagebox.showwarning("提示", "請先點擊『連接 DVL』成功連線後再發送歸零指令！")
+            return
 
+        self.btn_zero.config(state="disabled")
         threading.Thread(target=self._zero_thread, daemon=True).start()
 
     def _zero_thread(self):
@@ -350,17 +394,6 @@ class MainApp:
 
     def _on_zero_finished(self, success, msg, ack_pkt):
         self.btn_zero.config(state="normal")
-
-        if success:
-            self.lbl_status.config(
-                text="🟢 系統狀態: DVL 位置歸零成功！",
-                foreground=COLOR_SUCCESS,
-            )
-        else:
-            self.lbl_status.config(
-                text=f"🔴 系統狀態: 歸零失敗 ({msg})", foreground=COLOR_DANGER
-            )
-
         self.txt_display.delete("1.0", tk.END)
         self.txt_display.insert(
             tk.END, f"【 DVL 位置歸零指令回應 】\n{msg}\n"
@@ -378,7 +411,7 @@ class MainApp:
             messagebox.showwarning("提示", f"歸零結果: {msg}")
 
     def on_close(self):
-        self.dvl.stop()
+        self.dvl.disconnect()
         self.root.destroy()
 
 
